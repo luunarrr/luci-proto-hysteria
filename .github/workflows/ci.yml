@@ -1,0 +1,235 @@
+name: CI
+
+on:
+  # No path filters. The repository contains no Markdown at all, so paths-ignore
+  # bought nothing -- and it cost the trigger entirely: evaluating a path filter
+  # needs a diff between the pushed range, and after a force-push that rewrites
+  # the only commit the previous head is unreachable, so no diff can be produced
+  # and the run is skipped. Amending this repository's single commit is the normal
+  # workflow here, which made every push silently do nothing -- and now that the
+  # only thing a push does is tell the feed to rebuild, a skipped run is a router
+  # left on the previous version with no failure anywhere.
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    outputs:
+      is_release: ${{ steps.info.outputs.is_release }}
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute build info
+        id: info
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+            LATEST_TAG=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || echo "v0.0.0")
+            echo "version=${LATEST_TAG#v}_git~${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # This job parses each JavaScript file of the repository.
+  #
+  # Everything here is LuCI client-side code: it is installed as a static file,
+  # fetched by the browser and evaluated there. There is no build step, no
+  # bundler and no import resolution, so a stray comma or an unclosed brace ships
+  # to every router the feed serves and surfaces as a blank page under
+  # Network -> Interfaces -- with the failure in the browser console, on the
+  # operator's machine, where nobody is looking.
+  #
+  # "node --check" is what this job does: it parses the file and exits non-zero
+  # on a syntax error. It cannot know what 'require view' means, and it is not
+  # asked to. The "test" job below goes one step further, with stand-ins for
+  # the parts of LuCI that the shipped files name.
+  #
+  # A plain "node --check", and the file is NOT wrapped first.
+  #
+  # LuCI's dialect is a script ending in a top-level "return view.extend(...)",
+  # which looks like it would need wrapping to parse. It does not: --check
+  # parses as CommonJS, and CommonJS is itself wrapped in a module function, so
+  # a top-level return is legal there. It is only ESM that rejects it -- naming
+  # a copy of any file here .mjs reproduces "Illegal return statement" on its
+  # last line. So the one thing to be careful of is never letting this grow an
+  # --input-type=module, which would fail every file in the repository and
+  # invite somebody to "fix" it by wrapping, hiding the check behind a layer
+  # that could itself be wrong.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # A find that matches no JavaScript file fails the step. The install lines
+      # in the Makefile name these paths explicitly, so a rename that misses one
+      # gives a package that ships nothing, and a count of zero must not read as
+      # a pass.
+      #
+      # JSON and SVG ship too, and a fault in one of them does more harm than a
+      # broken view. menu.d/*.json is read by LuCI's build_pagetree(), which
+      # globs the menu file of every package into one tree, so a malformed file
+      # from this package can take out the navigation of every page.
+      # acl.d/*.json is read again by rpcd on every login. The SVG is fetched at
+      # runtime by the realtime view, where a parse error is a blank frame with
+      # no useful console message.
+      - name: Parse every shipped file
+        run: |
+          set -eu
+          rc=0
+          found=0
+          for f in $(find htdocs -name '*.js' | sort); do
+            found=$((found + 1))
+            if node --check "$f" 2>/tmp/err; then
+              echo "ok    $f"
+            else
+              echo "::error file=$f::$(head -3 /tmp/err | tr '\n' ' ')"
+              sed 's/^/      /' /tmp/err
+              rc=1
+            fi
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "::error::no .js found under htdocs/ -- has the layout changed?"
+            exit 1
+          fi
+          echo "$found file(s) parsed"
+
+          for f in $(find root -name '*.json' | sort); do
+            found=$((found + 1))
+            if python3 -m json.tool "$f" >/dev/null 2>/tmp/err; then
+              echo "ok    $f"
+            else
+              echo "::error file=$f::$(head -3 /tmp/err | tr '\n' ' ')"
+              sed 's/^/      /' /tmp/err
+              rc=1
+            fi
+          done
+
+          for f in $(find htdocs -name '*.svg' | sort); do
+            found=$((found + 1))
+            if python3 -c "import sys,xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])" \
+                "$f" 2>/tmp/err; then
+              echo "ok    $f"
+            else
+              echo "::error file=$f::$(head -3 /tmp/err | tr '\n' ' ')"
+              sed 's/^/      /' /tmp/err
+              rc=1
+            fi
+          done
+
+          echo "$found file(s) checked in total"
+          exit "$rc"
+
+  # What a parse cannot see: a call to a member the shared module does not
+  # have, a shipped file with no install line in the Makefile, an error in the
+  # arithmetic of the graphs or in the text for a state of the status
+  # document, a state of the status page that shows the text of another state,
+  # and a re-check control that stays disabled. All of these parse, and all of
+  # them fail only in a browser on a router.
+  #
+  # The suites load the shipped files as they are, with stand-ins for the LuCI
+  # objects and for the DOM that they name (tests/harness.js, tests/dom.js);
+  # nothing is built and nothing is installed. node's own test runner, so the
+  # job needs no dependency.
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run the suites
+        run: |
+          set -eu
+          for f in tests/*.js; do
+            node --check "$f"
+          done
+          node --test tests/*.test.js
+
+  # ppp-multilink used to be built here. It is a rebuild of OpenWrt's own
+  # package and belongs to neither source repository, so it moved to
+  # luunarrr/openwrt-feed along with everything else that packages for a router.
+  # See that repository's ppp-multilink/README.md for what the patch fixes.
+  #
+  # "needs: lint" and "needs: test" are the point of having those jobs at all. A
+  # push to master is what tells the feed to rebuild, so without the gate a
+  # syntax error or a failed suite is built, signed, indexed and served within
+  # minutes of being pushed.
+  dispatch-feed:
+    name: Rebuild the feed
+    needs: [prepare, lint, test]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch
+        env:
+          # GITHUB_TOKEN is scoped to this repository and cannot dispatch to
+          # another one, so this is a PAT with contents:write on the feed. It is
+          # held in a repository variable rather than a secret, and variables are
+          # not masked -- so register it with the runner before it is used, or
+          # any later step that dumps its environment puts a live token in a
+          # public log.
+          GH_TOKEN: ${{ secrets.FEED_DISPATCH_TOKEN }}
+          EVENT: ${{ needs.prepare.outputs.is_release == 'true' && 'release' || 'master' }}
+          SOURCE: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::warning::FEED_DISPATCH_TOKEN is not set, so the feed will not rebuild"
+            exit 0
+          fi
+          echo "::add-mask::$GH_TOKEN"
+          gh api "repos/luunarrr/openwrt-feed/dispatches" \
+            -f "event_type=$EVENT" \
+            -f "client_payload[source]=$SOURCE" \
+            -f "client_payload[sha]=$SHA"
+
+  # Gated on lint and test for the same reason dispatch-feed is, and it is not redundant
+  # with it: the feed resolves this repository's release channel from whatever
+  # releases/latest returns, so publishing a release is itself a way of putting
+  # this code on a router. A tag that fails to parse should not become the
+  # latest release.
+  release:
+    name: Publish release
+    needs: [prepare, lint, test]
+    if: needs.prepare.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      # Notes only, no assets. The package is built in luunarrr/openwrt-feed,
+      # which resolves this repository's release channel from whatever
+      # releases/latest returns -- so cutting a release here is still exactly how
+      # a version of this package reaches a router, even though nothing is
+      # attached to it.
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "${{ github.ref_name }}"
+          generate_release_notes: true
+
+  cleanup:
+    name: Cleanup old runs
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    permissions:
+      actions: write
+
+    steps:
+      - name: Delete old workflow runs
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          retain_days: 30
+          keep_minimum_runs: 5
