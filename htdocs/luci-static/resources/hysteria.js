@@ -657,13 +657,15 @@ function followsText(gate) {
 	return _('an uplink that is not known');
 }
 
-/* The states connectivityd publishes for an uplink and for the rollup. */
+/* The states connectivityd publishes for an uplink and for the rollup (schema 2). */
 var CONN_STATES = {
 	unknown: _('No measurement'),
 	none: _('No route to probe'),
 	portal: _('Captive portal'),
+	poisoned: _('DNS poisoned'),
 	limited: _('Link works, internet does not'),
 	chinamainland: _('China mainland only'),
+	filtered: _('Filtered (DNS poisoned)'),
 	full: _('Internet confirmed')
 };
 
@@ -671,15 +673,19 @@ var CONN_SEVERITY = {
 	unknown: 'idle',
 	none: 'bad',
 	portal: 'busy',
+	poisoned: 'busy',
 	limited: 'busy',
 	chinamainland: 'busy',
+	filtered: 'ok',
 	full: 'ok'
 };
 
 var CONN_ADVICE = {
 	none: _('Bring the uplink up or give it a default route.'),
 	portal: _('Log in to the portal of this network from a device behind the router.'),
+	poisoned: _('Plaintext DNS on this uplink is returning forged answers.'),
 	limited: _('The network beyond the uplink does not reach the internet; check it or wait.'),
+	filtered: _('Global web endpoints are reachable while plaintext DNS is poisoned; the dial gate allows dialling.'),
 	chinamainland: _('Domestic sites in mainland China are reachable, while international probes failed; the dial gate allows dialling.')
 };
 
@@ -710,6 +716,12 @@ var CONN_REASONS = {
 	portal_address: _('the probe was answered from a portal address'),
 	portal_oversized: _('the probe got a reply that is too large'),
 	portal_redirect_loop: _('the probe was redirected in a loop'),
+	dns_poisoned_race: _('conflicting DNS replies arrived for the same query (on-path DNS injection)'),
+	dns_poisoned_bogon: _('DNS resolved a public hostname to a private or bogon address'),
+	dns_poisoned_hijack: _('NXDOMAIN canary resolved to an address (DNS hijacking)'),
+	dns_poisoned_mismatch: _('DNS answer fell outside the expected IP ranges'),
+	dns_timeout: _('DNS probe timed out'),
+	dns_failed: _('DNS probe returned an error'),
 	dns: _('the name of the probe server did not resolve'),
 	connect: _('the connection to the probe server failed'),
 	timeout: _('the probe timed out'),
@@ -1139,7 +1151,7 @@ return baseclass.extend({
 			if (a.fault)
 				return { ok: false, at: a.at, fault: a.fault };
 
-			if (a.raw.schema !== 1)
+			if (a.raw.schema !== 2)
 				return { ok: false, at: a.at, fault: fault('malformed', _('The connectivity daemon answers in a format this page does not know (schema %s).').format(figure(a.raw.schema))) };
 
 			if (!L.isObject(a.raw.uplinks))
