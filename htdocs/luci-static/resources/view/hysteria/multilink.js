@@ -46,8 +46,10 @@ function downReason(st) {
 
 	if (!err || !err.code) {
 		for (i = 0; i < links.length; i++) {
-			le = (L.isObject(links[i]) && L.isObject(links[i].last_error) && links[i].last_error.code)
-				? links[i].last_error : null;
+			le = (L.isObject(links[i]) && L.isObject(links[i].last_event) && links[i].last_event.code)
+				? links[i].last_event
+				: ((L.isObject(links[i]) && L.isObject(links[i].last_error) && links[i].last_error.code)
+					? links[i].last_error : null);
 			if (!le)
 				continue;
 			if (typeof le.ago == 'number' && le.ago < bestAgo) {
@@ -161,7 +163,7 @@ var COLUMNS = {
  * @returns {Element}
  */
 function linkRow(st, l) {
-	var err = L.isObject(l.last_error) ? l.last_error : {},
+	var err = L.isObject(l.last_event) ? l.last_event : (L.isObject(l.last_error) ? l.last_error : {}),
 	    bundled = (st.bundle_state == 'formed'),
 	    pin = hy.pinNotice(l, st),
 	    note = hy.NOT_KNOWN,
@@ -381,7 +383,12 @@ function carriedLinks(prev, ifState) {
 			server: l.server,
 			origin: l.origin,
 			transport: l.transport,
+			role: l.role,
 			state: fallbackState,
+			'for': l['for'],
+			rx_bytes: l.rx_bytes,
+			tx_bytes: l.tx_bytes,
+			last_event: l.last_event,
 			last_error: l.last_error
 		};
 	});

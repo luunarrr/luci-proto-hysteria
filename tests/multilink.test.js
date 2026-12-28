@@ -304,3 +304,49 @@ test('DNS-discovered links display origin domain, transport badge, and LINK_DEGR
 	assert.equal(rows[1][1], 'TCP198.51.100.11:20000-50000 (pool.example.net)');
 	assert.match(rows[1][8], /temporarily quarantined/);
 });
+
+test('schema 2 failed and connecting rows preserve For timer, RX/TX, role, and structured last_event', async function() {
+	const p = open(answersFor({
+		'hysteria.status': {
+			schema: 2,
+			interfaces: [
+				bundle({
+					links: [
+						{
+							slot: 1,
+							server: '198.51.100.10:443',
+							transport: 'udp',
+							role: 'holder',
+							state: 'failed',
+							'for': 42,
+							rx_bytes: 500000,
+							tx_bytes: 120000,
+							last_event: { layer: 'transport', code: 'DIAL_TIMEOUT', permanent: false, ago: 42 }
+						},
+						{
+							slot: 2,
+							server: '198.51.100.10:443',
+							transport: 'faketcp',
+							role: 'member',
+							state: 'connecting',
+							'for': 7
+						}
+					],
+					links_configured: 2,
+					links_up: 0
+				})
+			]
+		}
+	}));
+
+	await settle();
+
+	const rows = bodyRows(dom.byTag(p.holder, 'table')[0]);
+	assert.deepEqual(rows[0], [
+		'1', 'UDP198.51.100.10:443', 'holder', 'Failed', '42s', '500.00 KB', '120.00 KB', '-',
+		'Connection to the Hysteria 2 server timed out · 42s ago'
+	]);
+	assert.deepEqual(rows[1], [
+		'2', 'TCP198.51.100.10:443', 'member', 'Connecting', '7s', '-', '-', '-', '-'
+	]);
+});

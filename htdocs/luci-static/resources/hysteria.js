@@ -232,6 +232,8 @@ var REASONS = {
 	IPV6_MTU_TOO_SMALL: _('IPv6 disabled: MTU below 1280'),
 
 	LINK_DOWN: _('The connection to the Hysteria 2 server was lost'),
+	DIAL_TIMEOUT: _('Connection to the Hysteria 2 server timed out'),
+	HANDSHAKE_FAILED: _('QUIC/TLS handshake with the Hysteria 2 server failed'),
 	LINK_DEGRADED: _('The download path of this server failed its health check or collapsed relative to the bundle; the server is temporarily quarantined'),
 	LNS_UNREACHABLE: _('The server could not establish an L2TP tunnel to the LNS'),
 	LNS_DISCONNECTED: _('The LNS disconnected the session'),
@@ -291,9 +293,11 @@ var REASONS = {
 var STATES = {
 	carrying: _('In bundle'),
 	connected: _('Connected'),
+	connecting: _('Connecting'),
 	dialling: _('Connecting'),
 	refused: _('Refused'),
 	retrying: _('Retrying'),
+	failed: _('Failed'),
 	blocked: _('Stopped'),
 	idle: _('Idle')
 };
@@ -305,9 +309,11 @@ var CONNECTED_IN_BUNDLE = _('Unconfirmed');
 var SEVERITY = {
 	carrying: 'ok',
 	connected: 'ok',
+	connecting: 'busy',
 	dialling: 'busy',
 	refused: 'bad',
 	retrying: 'bad',
+	failed: 'bad',
 	blocked: 'bad',
 	idle: 'idle'
 };
@@ -1288,7 +1294,9 @@ return baseclass.extend({
 				continue;
 
 			name = (typeof l.server == 'string' && l.server != '') ? l.server : _('server %s').format(figure(l.slot));
-			code = L.isObject(l.last_error) ? l.last_error.code : null;
+			code = (L.isObject(l.last_event) && l.last_event.code)
+				? l.last_event.code
+				: (L.isObject(l.last_error) ? l.last_error.code : null);
 
 			if (l.state == 'refused')
 				rv.push('%s: %s'.format(name, REASONS.MLPPP_JOIN_REFUSED));
