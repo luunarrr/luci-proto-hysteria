@@ -288,6 +288,65 @@ var REASONS = {
 	CAMOUFLAGE_SERVER_IP_MULTILINK: _('A camouflage server IP names one concentrator and cannot be set alongside additional servers; leave it empty so each link takes the address it dials')
 };
 
+/* Concise reason labels for per-link table cells (Last event column). */
+var SHORT_REASONS = {
+	CONFIG_FILE_MISSING: _('Config missing'),
+	CONFIG_WRITE_FAILED: _('Config write failed'),
+	MISSING_SERVER: _('No server'),
+	AUTH_FAILED: _('Auth failed'),
+	NO_ROUTE: _('No LNS route'),
+	CONNECTIVITY_WAIT: _('Waiting for uplink'),
+	IPV6_MTU_TOO_SMALL: _('IPv6 MTU too small'),
+	LINK_DOWN: _('Connection lost'),
+	DIAL_TIMEOUT: _('Dial timeout'),
+	HANDSHAKE_FAILED: _('Handshake failed'),
+	LINK_DEGRADED: _('Link degraded'),
+	LNS_UNREACHABLE: _('LNS unreachable'),
+	LNS_DISCONNECTED: _('LNS disconnected'),
+	NO_LNS: _('No LNS available'),
+	PATH_NARROWED: _('Path narrowed'),
+	UNKNOWN: _('Session ended'),
+	DNS_SERVER_INVALID: _('Invalid DNS server'),
+	DNS_RESOLVE_FAILED: _('DNS discovery failed'),
+	PORT_HOP_RANGE_MISSING: _('Missing port hop range'),
+	PORT_HOP_RANGE_INVALID: _('Invalid port hop range'),
+	HOP_INTERVAL_INVALID: _('Invalid hop interval'),
+	BANDWIDTH_INVALID: _('Invalid bandwidth'),
+	TRANSPORT_INVALID: _('Invalid transport'),
+	FAKETCP_PORT_INVALID: _('Invalid Fake-TCP port'),
+	MAX_LINKS_INVALID: _('Invalid max links'),
+	AUTH_TOPEER_FAILED: _('PPP auth failed'),
+	PEER_AUTH_FAILED: _('Peer auth failed'),
+	CNID_AUTH_FAILED: _('CNID auth failed'),
+	OPTION_ERROR: _('PPP option error'),
+	FATAL_ERROR: _('PPP fatal error'),
+	NOT_ROOT: _('Not root'),
+	NO_KERNEL_SUPPORT: _('No kernel PPP'),
+	USER_REQUEST: _('Stopped by user'),
+	LOCK_FAILED: _('Device lock failed'),
+	OPEN_FAILED: _('Device open failed'),
+	CONNECT_FAILED: _('Connect failed'),
+	PTYCMD_FAILED: _('Client start failed'),
+	NEGOTIATION_FAILED: _('PPP negotiation failed'),
+	IDLE_TIMEOUT: _('Idle timeout'),
+	CONNECT_TIME: _('Connect time limit'),
+	CALLBACK: _('Callback requested'),
+	PEER_DEAD: _('Peer dead'),
+	HANGUP: _('Hangup'),
+	LOOPBACK: _('Link loopback'),
+	INIT_FAILED: _('PPP init failed'),
+	TRAFFIC_LIMIT: _('Traffic limit'),
+	UNKNOWN_ERROR: _('Unknown PPP error'),
+	MLPPP_UNSUPPORTED: _('Multilink unsupported'),
+	MLPPP_CONFIG_FILE_CONFLICT: _('Config file conflict'),
+	MLPPP_DATASTREAMS_CONFLICT: _('Data streams conflict'),
+	MLPPP_JOIN_REFUSED: _('Bundle join refused'),
+	OBFS_TYPE_INVALID: _('Invalid obfuscation'),
+	OBFS_PASSWORD_MISSING: _('Missing obfs password'),
+	OBFS_WITH_CAMOUFLAGE: _('Obfs/camouflage conflict'),
+	CAMOUFLAGE_SERVER_IP_MULTILINK: _('Camouflage IP conflict')
+};
+
 /* One word per link state, matching the vocabulary the collector emits. Anything
  * outside it is reported as unknown rather than guessed into one of these. */
 var STATES = {
@@ -993,6 +1052,7 @@ function start() {
 
 return baseclass.extend({
 	REASONS: REASONS,
+	SHORT_REASONS: SHORT_REASONS,
 
 	/* The sentence for a reason code, or the code itself when it is one this
 	 * version does not know. Showing the bare code beats showing nothing: it is
@@ -1002,6 +1062,13 @@ return baseclass.extend({
 		if (!code)
 			return null;
 		return REASONS[code] || _('Unrecognised failure (%s)').format(code);
+	},
+
+	/* Short reason label for compact status table cells (Last event column). */
+	shortReasonText: function(code) {
+		if (!code)
+			return null;
+		return SHORT_REASONS[code] || code;
 	},
 
 	/* The label for a link state. "bundled" says whether this interface has a

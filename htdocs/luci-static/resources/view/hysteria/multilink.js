@@ -175,10 +175,9 @@ function linkRow(st, l) {
 		role = hy.NOT_KNOWN;
 
 	if (err.code)
-		note = '%s%s'.format(hy.reasonText(err.code),
-			typeof err.ago == 'number' ? ' · ' + _('%s ago').format(hy.duration(err.ago)) : '');
+		note = hy.shortReasonText(err.code);
 	else if (l.state == 'refused')
-		note = hy.REASONS.MLPPP_JOIN_REFUSED;
+		note = hy.shortReasonText('MLPPP_JOIN_REFUSED');
 	else if (bundled && l.state == 'connected')
 		note = _('Join unconfirmed');
 

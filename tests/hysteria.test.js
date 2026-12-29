@@ -835,3 +835,15 @@ test('problems takes the IPv6 sentence from the status document alone', function
 	assert.match(small[0], /^IPv6: MTU too small/);
 	assert.deepEqual(fine, []);
 });
+
+test('shortReasonText covers every reason code concisely', function() {
+	const hy = fresh().hy;
+
+	Object.keys(hy.REASONS).forEach(function(code) {
+		const short = hy.shortReasonText(code);
+		assert.equal(typeof short, 'string', code);
+		assert.ok(short.length > 0 && short.length <= 40, code + ': ' + short);
+	});
+	assert.equal(hy.shortReasonText('CUSTOM_CODE'), 'CUSTOM_CODE');
+	assert.equal(hy.shortReasonText(null), null);
+});
