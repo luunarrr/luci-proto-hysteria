@@ -847,3 +847,29 @@ test('shortReasonText covers every reason code concisely', function() {
 	assert.equal(hy.shortReasonText('CUSTOM_CODE'), 'CUSTOM_CODE');
 	assert.equal(hy.shortReasonText(null), null);
 });
+
+test('problems reports no errors for idle standby pool slots or a full-capacity bundle', function() {
+	const hy = fresh().hy;
+	const full = hy.problems({
+		bundle_state: 'formed', links_configured: 2, links_pool: 4,
+		links: [
+			{ slot: 1, server: '192.0.2.1:443', state: 'carrying' },
+			{ slot: 2, server: '192.0.2.2:443', state: 'carrying' },
+			{ slot: 3, server: '192.0.2.3:443', state: 'idle' },
+			{ slot: 4, server: '192.0.2.4:443', state: 'failed', last_event: { code: 'DIAL_TIMEOUT' } }
+		]
+	});
+	const degradedWithStandby = hy.problems({
+		bundle_state: 'formed', links_configured: 2, links_pool: 4,
+		links: [
+			{ slot: 1, server: '192.0.2.1:443', state: 'carrying' },
+			{ slot: 2, server: '192.0.2.2:443', state: 'failed', last_event: { code: 'DIAL_TIMEOUT' } },
+			{ slot: 3, server: '192.0.2.3:443', state: 'idle' },
+			{ slot: 4, server: '192.0.2.4:443', state: 'idle' }
+		]
+	});
+
+	assert.deepEqual(full, []);
+	assert.equal(degradedWithStandby.length, 1);
+	assert.match(degradedWithStandby[0], /192\.0\.2\.2:443/);
+});

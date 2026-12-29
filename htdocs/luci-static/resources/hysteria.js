@@ -1345,7 +1345,9 @@ return baseclass.extend({
 	 * away would otherwise push every other interface on the page off the screen.
 	 * The status page is where the full list belongs. */
 	problems: function(st, limit) {
-		var rv = [], links = Array.isArray(st.links) ? st.links : [], i, l, name, code;
+		var rv = [], links = Array.isArray(st.links) ? st.links : [], i, l, name, code,
+		    atCapacity = (st.bundle_state == 'formed' && isFigure(st.links_configured) &&
+		                  this.tally(st).carrying >= st.links_configured);
 
 		if (st.ipv6 == 'mtu_too_small')
 			rv.push(ipv6Notice(st).text);
@@ -1355,22 +1357,24 @@ return baseclass.extend({
 				? _('The server did not accept Multilink PPP, so this is a single link; the other %d servers stay idle.').format(Math.max(0, st.links_configured - 1))
 				: _('The server did not accept Multilink PPP, so this is a single link.'));
 
-		for (i = 0; i < links.length; i++) {
-			l = links[i];
-			if (!L.isObject(l) || l.state == 'carrying' || l.state == 'connected')
-				continue;
+		if (!atCapacity) {
+			for (i = 0; i < links.length; i++) {
+				l = links[i];
+				if (!L.isObject(l) || l.state == 'carrying' || l.state == 'connected' || l.state == 'idle')
+					continue;
 
-			name = (typeof l.server == 'string' && l.server != '') ? l.server : _('server %s').format(figure(l.slot));
-			code = (L.isObject(l.last_event) && l.last_event.code)
-				? l.last_event.code
-				: (L.isObject(l.last_error) ? l.last_error.code : null);
+				name = (typeof l.server == 'string' && l.server != '') ? l.server : _('server %s').format(figure(l.slot));
+				code = (L.isObject(l.last_event) && l.last_event.code)
+					? l.last_event.code
+					: (L.isObject(l.last_error) ? l.last_error.code : null);
 
-			if (l.state == 'refused')
-				rv.push('%s: %s'.format(name, REASONS.MLPPP_JOIN_REFUSED));
-			else if (code)
-				rv.push(_('%s is not connected — %s').format(name, this.reasonText(code)));
-			else if (st.bundle_state != 'down')
-				rv.push(_('%s is not connected').format(name));
+				if (l.state == 'refused')
+					rv.push('%s: %s'.format(name, REASONS.MLPPP_JOIN_REFUSED));
+				else if (code)
+					rv.push(_('%s is not connected — %s').format(name, this.reasonText(code)));
+				else if (st.bundle_state != 'down')
+					rv.push(_('%s is not connected').format(name));
+			}
 		}
 
 		limit = limit || 3;
